@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyProduct("BtBattery")]
 [assembly: System.Reflection.AssemblyDescription("Bluetooth battery levels on the Windows taskbar")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 Lucian Vasile. MIT License.")]
-[assembly: System.Reflection.AssemblyVersion("1.7.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.1")]
+[assembly: System.Reflection.AssemblyFileVersion("1.7.1")]
 
 static class Program
 {
