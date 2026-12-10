@@ -598,6 +598,7 @@ class TaskbarStrip : NativeWindow, IDisposable
 
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string RunName = "BtBattery";
+    const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
     readonly System.Windows.Forms.Timer refreshTimer = new System.Windows.Forms.Timer();
     readonly System.Windows.Forms.Timer posTimer = new System.Windows.Forms.Timer();
@@ -700,6 +701,7 @@ class TaskbarStrip : NativeWindow, IDisposable
             changeTimer.Start();
         };
 
+        RepairStartupFlag();
         EnsureWindow();
         RefreshDevices();
         refreshTimer.Start();
@@ -1120,18 +1122,58 @@ class TaskbarStrip : NativeWindow, IDisposable
         try { System.Diagnostics.Process.Start(url); } catch { }
     }
 
+    // Enabled = a Run entry exists and Windows' startup-approval flag (what Task Manager and
+    // Settings > Apps > Startup toggle) doesn't mark it disabled (odd first byte, e.g. 03).
     static bool IsStartupEnabled()
     {
         using (var k = Registry.CurrentUser.OpenSubKey(RunKey))
-            return k != null && k.GetValue(RunName) != null;
+            if (k == null || k.GetValue(RunName) == null) return false;
+        using (var k = Registry.CurrentUser.OpenSubKey(ApprovedKey))
+        {
+            var flag = k == null ? null : k.GetValue(RunName) as byte[];
+            return flag == null || flag.Length == 0 || (flag[0] & 1) == 0;
+        }
+    }
+
+    // Entries made by older versions have no approval flag; add one so they actually run.
+    // A flag that's already there (including "disabled" from Task Manager) is left alone.
+    static void RepairStartupFlag()
+    {
+        try
+        {
+            using (var run = Registry.CurrentUser.OpenSubKey(RunKey))
+                if (run == null || run.GetValue(RunName) == null) return;
+            using (var approved = Registry.CurrentUser.CreateSubKey(ApprovedKey))
+            {
+                if (approved.GetValue(RunName) != null) return;
+                var flag = new byte[12];
+                flag[0] = 2;
+                approved.SetValue(RunName, flag, RegistryValueKind.Binary);
+            }
+        }
+        catch { }
     }
 
     static void ToggleStartup()
     {
-        using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
+        bool enable = !IsStartupEnabled();
+        using (var run = Registry.CurrentUser.CreateSubKey(RunKey))
+        using (var approved = Registry.CurrentUser.CreateSubKey(ApprovedKey))
         {
-            if (k.GetValue(RunName) != null) k.DeleteValue(RunName, false);
-            else k.SetValue(RunName, "\"" + Application.ExecutablePath + "\"");
+            if (enable)
+            {
+                run.SetValue(RunName, "\"" + Application.ExecutablePath + "\"");
+                // Without an explicit "enabled" flag (02 + 11 zero bytes) some Windows 11
+                // builds skip the Run entry at login.
+                var flag = new byte[12];
+                flag[0] = 2;
+                approved.SetValue(RunName, flag, RegistryValueKind.Binary);
+            }
+            else
+            {
+                run.DeleteValue(RunName, false);
+                approved.DeleteValue(RunName, false);
+            }
         }
     }
 
